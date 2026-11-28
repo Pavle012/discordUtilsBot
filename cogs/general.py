@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from config import ADMIN_ROLE_ID, MODERATOR_ONLY_CHANNEL_ID, PRIVATE_CHATS_FILE
+from config import ADMIN_ROLE_ID, DM_NOTIFICATION_USER_ID, MODERATOR_ONLY_CHANNEL_ID, PRIVATE_CHATS_FILE
 from errors import report_error
 from storage import JsonStore
 from utils import get_channel, respond
@@ -122,6 +122,61 @@ class General(commands.Cog):
 
     async def cog_load(self) -> None:
         self.bot.add_view(BugReportView())  # keep old report buttons working after restarts
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message) -> None:
+        if message.author.bot or not isinstance(message.channel, discord.DMChannel):
+            return
+
+        try:
+            recipient = self.bot.get_user(DM_NOTIFICATION_USER_ID)
+            if recipient is None:
+                recipient = await self.bot.fetch_user(DM_NOTIFICATION_USER_ID)
+        except discord.HTTPException:
+            log.exception("Could not find DM notification recipient %s", DM_NOTIFICATION_USER_ID)
+            return
+
+        embed = discord.Embed(
+            title="New DM received by the bot",
+            description=message.content or "(No text content.)",
+            color=discord.Color.blurple(),
+            timestamp=message.created_at,
+        )
+        embed.set_author(name=f"{message.author} (ID: {message.author.id})")
+
+        if message.attachments:
+            links: list[str] = []
+            for attachment in message.attachments:
+                candidate = "\n".join((*links, attachment.url))
+                if len(candidate) > 900:
+                    break
+                links.append(attachment.url)
+            omitted = len(message.attachments) - len(links)
+            attachment_text = "\n".join(links)
+            if omitted:
+                attachment_text += f"\n{omitted} attachment link(s) omitted due to length."
+            embed.add_field(
+                name=f"Attachments ({len(message.attachments)})",
+                value=attachment_text or "Attachment links are too long to display.",
+                inline=False,
+            )
+
+        try:
+            await recipient.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden:
+            log.warning("Could not forward DM from user %s: notification recipient rejects DMs", message.author.id)
+            return
+        except discord.HTTPException:
+            log.exception("Could not forward DM from user %s", message.author.id)
+            return
+
+        try:
+            await message.channel.send(
+                "Your message was forwarded to the bot administrator.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.HTTPException:
+            log.exception("Could not acknowledge DM from user %s", message.author.id)
 
     @app_commands.command(name="admins", description="Show the availability of the server admins")
     @app_commands.guild_only()
