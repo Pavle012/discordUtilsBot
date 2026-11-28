@@ -107,6 +107,88 @@ class Ops(commands.Cog):
         embed.add_field(name="Cogs", value=", ".join(sorted(self.bot.cogs)) or "—", inline=False)
         await interaction.followup.send(embed=embed, ephemeral=True)
 
+    @app_commands.command(name="admin-say", description="Send a message to a server text channel (admins only)")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(channel="The text channel to send the message to", message="The message to send")
+    async def admin_say(
+        self,
+        interaction: discord.Interaction,
+        channel: discord.TextChannel,
+        message: str,
+    ):
+        if not message.strip():
+            await interaction.response.send_message("The message cannot be empty.", ephemeral=True)
+            return
+        if len(message) > 2000:
+            await interaction.response.send_message(
+                "Messages must be 2,000 characters or fewer.", ephemeral=True
+            )
+            return
+        if channel.guild.id != interaction.guild_id:
+            await interaction.response.send_message(
+                "You can only send messages to a channel in this server.", ephemeral=True
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await channel.send(message, allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "I don't have permission to send messages in that channel.", ephemeral=True
+            )
+            return
+        except discord.HTTPException:
+            await interaction.followup.send(
+                "I couldn't send the message. Please try again later.", ephemeral=True
+            )
+            return
+
+        await interaction.followup.send(f"✅ Message sent to {channel.mention}.", ephemeral=True)
+
+    @app_commands.command(name="admin-dm", description="Send a direct message to a server member (admins only)")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(member="The member to message", message="The message to send")
+    async def admin_dm(
+        self,
+        interaction: discord.Interaction,
+        member: discord.Member,
+        message: str,
+    ):
+        if not message.strip():
+            await interaction.response.send_message("The message cannot be empty.", ephemeral=True)
+            return
+        if len(message) > 2000:
+            await interaction.response.send_message(
+                "Messages must be 2,000 characters or fewer.", ephemeral=True
+            )
+            return
+        if member.guild.id != interaction.guild_id:
+            await interaction.response.send_message(
+                "You can only DM a member of this server.", ephemeral=True
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await member.send(message, allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "I couldn't DM that member. They may have direct messages disabled.", ephemeral=True
+            )
+            return
+        except discord.HTTPException:
+            await interaction.followup.send(
+                "I couldn't send the DM. Please try again later.", ephemeral=True
+            )
+            return
+
+        await interaction.followup.send(f"✅ DM sent to {member.display_name}.", ephemeral=True)
+
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(Ops(bot))
