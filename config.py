@@ -46,7 +46,7 @@ FAILS_BEFORE_OFFLINE = 2
 SERVER_STATUS_FILE = "server_status.json"
 
 # ── Modpack update watcher ─────────────────────────────────────
-MODRINTH_PROJECT_SLUG = "assembly-line-smp"
+MODRINTH_PROJECT_SLUG = "alm3"
 MODRINTH_API_URL = f"https://api.modrinth.com/v2/project/{MODRINTH_PROJECT_SLUG}/version"
 CHECK_INTERVAL_MINUTES = 20
 LAST_VERSION_FILE = "last_modpack_version.json"
