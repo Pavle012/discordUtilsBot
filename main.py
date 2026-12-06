@@ -46,6 +46,7 @@ class AssemblyBot(commands.Bot):
         intents = discord.Intents.default()  # includes guild reactions
         intents.members = True    # /admins needs role.members
         intents.presences = True  # /admins shows online status
+        intents.message_content = True  # /save-messages needs message content
         super().__init__(command_prefix="!", intents=intents)
         self.http_session: aiohttp.ClientSession | None = None
         self.started_at = discord.utils.utcnow()

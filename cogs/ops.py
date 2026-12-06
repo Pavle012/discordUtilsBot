@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import io
 import logging
 import os
 import platform
@@ -48,6 +49,27 @@ async def _git_commit() -> str | None:
         return out.decode().strip() or None
     except Exception:
         return None
+
+
+def _format_saved_message(message: discord.Message) -> str:
+    """Format a Discord message as a single transcript entry."""
+    timestamp = message.created_at.astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    author = f"{message.author.display_name} (@{message.author.name}, ID: {message.author.id})"
+    reply = f" (replying to {message.reference.message_id})" if message.reference and message.reference.message_id else ""
+
+    parts: list[str] = []
+    if message.content:
+        parts.append(message.content)
+    for attachment in message.attachments:
+        parts.append(f"[Attachment: {attachment.filename} - {attachment.url}]")
+    for embed in message.embeds:
+        title = embed.title or embed.url or "embed"
+        parts.append(f"[Embed: {title}]")
+    for sticker in message.stickers:
+        parts.append(f"[Sticker: {sticker.name}]")
+
+    body = "\n  ".join(parts) if parts else "(no content)"
+    return f"[{timestamp}] {author}{reply}: {body}"
 
 
 class Ops(commands.Cog):
@@ -188,6 +210,83 @@ class Ops(commands.Cog):
             return
 
         await interaction.followup.send(f"✅ DM sent to {member.display_name}.", ephemeral=True)
+
+    @app_commands.command(
+        name="save-messages",
+        description="Save messages from the last X days in this channel (admins only)",
+    )
+    @app_commands.guild_only()
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(days="Number of past days of messages to save (1–365)")
+    async def save_messages(
+        self,
+        interaction: discord.Interaction,
+        days: app_commands.Range[int, 1, 365],
+    ):
+        channel = interaction.channel
+        if interaction.guild is None or not isinstance(channel, discord.abc.Messageable):
+            await interaction.response.send_message(
+                "This command can only be used in a server text channel or thread.",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        now = discord.utils.utcnow()
+        cutoff = now - datetime.timedelta(days=days)
+        lines: list[str] = []
+
+        try:
+            async for message in channel.history(limit=None, after=cutoff, oldest_first=True):
+                lines.append(_format_saved_message(message))
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "I don't have permission to read message history in this channel.",
+                ephemeral=True,
+            )
+            return
+        except discord.HTTPException:
+            await interaction.followup.send(
+                "I couldn't fetch the channel history. Please try again later.",
+                ephemeral=True,
+            )
+            return
+
+        if not lines:
+            await interaction.followup.send(
+                f"No messages found in this channel in the last {days} day(s).",
+                ephemeral=True,
+            )
+            return
+
+        channel_name = getattr(channel, "name", "channel")
+        safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", channel_name).strip("-") or "channel"
+        stamp = now.strftime("%Y%m%d-%H%M%S")
+        filename = f"messages-{safe_name}-{days}d-{stamp}.txt"
+
+        header = (
+            f"Server: {interaction.guild.name} ({interaction.guild.id})\n"
+            f"Channel: #{channel_name} ({channel.id})\n"
+            f"Range: {cutoff.strftime('%Y-%m-%d %H:%M:%S UTC')} -> {now.strftime('%Y-%m-%d %H:%M:%S UTC')} ({days} day(s))\n"
+            f"Messages: {len(lines)}\n"
+            + "=" * 60
+            + "\n"
+        )
+        payload = (header + "\n".join(lines) + "\n").encode("utf-8")
+
+        try:
+            await interaction.followup.send(
+                content=f"✅ Saved **{len(lines):,}** message(s) from the last **{days}** day(s).",
+                file=discord.File(io.BytesIO(payload), filename=filename),
+                ephemeral=True,
+            )
+        except discord.HTTPException:
+            await interaction.followup.send(
+                "The saved transcript was too large or failed to upload to Discord.",
+                ephemeral=True,
+            )
 
 
 async def setup(bot: commands.Bot) -> None:
