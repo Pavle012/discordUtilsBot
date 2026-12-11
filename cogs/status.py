@@ -52,7 +52,7 @@ def status_label(state: dict[str, Any]) -> str:
         return "Maintenance"
     if state["online"] is None:
         return "Unknown"
-    return "Online" if state["online"] else "Unreachable"
+    return "Online" if state["online"] else "Unknown"
 
 
 class Status(commands.Cog):
