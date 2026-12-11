@@ -3,6 +3,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import socket
 import struct
 import time
 from dataclasses import dataclass, field
@@ -29,6 +30,7 @@ class ServerStatus:
     max_players: int | None = None
     names: list[str] = field(default_factory=list)
     latency_ms: float | None = None
+    error: str | None = None
 
 
 def _pack_varint(value: int) -> bytes:
@@ -145,11 +147,34 @@ async def _query(host: str, port: int) -> ServerStatus:
     )
 
 
+def _describe_error(exc: Exception) -> str:
+    """Turn a ping exception into a short, user-facing reason."""
+    if isinstance(exc, TimeoutError):
+        return "timed out"
+    if isinstance(exc, socket.gaierror):
+        return "host not found"
+    if isinstance(exc, ConnectionRefusedError):
+        return "connection refused"
+    if isinstance(exc, ConnectionResetError):
+        return "connection reset"
+    if isinstance(exc, ConnectionAbortedError):
+        return "connection aborted"
+    if isinstance(exc, EOFError):
+        return "connection closed"
+    if isinstance(exc, json.JSONDecodeError):
+        return "invalid response"
+    if isinstance(exc, ValueError):
+        return str(exc).strip() or "invalid response"
+    if isinstance(exc, OSError):
+        return exc.strerror.lower() if exc.strerror else (str(exc).strip() or "connection failed")
+    return str(exc).strip() or type(exc).__name__
+
+
 async def ping_server(host: str, port: int, timeout: float) -> ServerStatus:
-    """Never raises: any failure is reported as an offline server."""
+    """Never raises: any failure is reported as an unreachable server with an error."""
     try:
         real_host, real_port = await resolve_srv(host, port)
         return await asyncio.wait_for(_query(real_host, real_port), timeout=timeout)
     except (OSError, EOFError, ValueError, TimeoutError, asyncio.TimeoutError) as e:
         log.debug("Ping to %s:%s failed: %r", host, port, e)
-        return ServerStatus(online=False)
+        return ServerStatus(online=False, error=_describe_error(e))

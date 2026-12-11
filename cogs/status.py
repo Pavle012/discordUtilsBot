@@ -52,7 +52,7 @@ def status_label(state: dict[str, Any]) -> str:
         return "Maintenance"
     if state["online"] is None:
         return "Unknown"
-    return "Online" if state["online"] else "Offline"
+    return "Online" if state["online"] else "Unreachable"
 
 
 class Status(commands.Cog):
@@ -155,7 +155,8 @@ class Status(commands.Cog):
         elif result.online:
             label, color = "Online", discord.Color.green()
         else:
-            label, color = "Offline", discord.Color.red()
+            error = result.error or "unknown error"
+            label, color = f"Unreachable ({error})"[:1024], discord.Color.red()
 
         embed = discord.Embed(
             title="⛏️ Minecraft server status",
