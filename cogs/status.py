@@ -156,7 +156,7 @@ class Status(commands.Cog):
             label, color = "Online", discord.Color.green()
         else:
             error = result.error or "unknown error"
-            label, color = f"Unreachable ({error})"[:1024], discord.Color.red()
+            label, color = f"Unknown ({error})"[:1024], discord.Color.red()
 
         embed = discord.Embed(
             title="⛏️ Minecraft server status",
